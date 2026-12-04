@@ -19,6 +19,7 @@ from app.domain.ledger import (
     process_return_or_void,
     process_sale,
 )
+from app.domain.loyalty import process_loyalty_event
 from app.domain.orphans import (
     acquire_parent_sale_lock,
     expire_stale_orphans,
@@ -77,11 +78,14 @@ def _handle_giftcard_redeem(conn: psycopg.Connection, event_row: dict[str, Any])
     process_giftcard_redeem(conn, event_row, acct_date, is_late)
 
 
-def _handle_deferred_event(conn: psycopg.Connection, event_row: dict[str, Any]) -> None:
-    """Extension hook for Phase 4 handlers (loyalty_earn, loyalty_burn)."""
-    raise DomainValidationError(
-        f"Event type '{event_row['event_type']}' processor deferred to Phase 4"
+def _handle_loyalty_event(conn: psycopg.Connection, event_row: dict[str, Any]) -> None:
+    acct_date, is_late = resolve_open_business_day(
+        conn,
+        event_row["store_id"],
+        event_row["event_time"],
+        event_row["ingested_time"],
     )
+    process_loyalty_event(conn, event_row, acct_date, is_late)
 
 
 _EVENT_HANDLERS: dict[str, EventHandler] = {
@@ -89,8 +93,8 @@ _EVENT_HANDLERS: dict[str, EventHandler] = {
     "return": _handle_return_or_void,
     "void": _handle_return_or_void,
     "giftcard_redeem": _handle_giftcard_redeem,
-    "loyalty_earn": _handle_deferred_event,
-    "loyalty_burn": _handle_deferred_event,
+    "loyalty_earn": _handle_loyalty_event,
+    "loyalty_burn": _handle_loyalty_event,
 }
 
 

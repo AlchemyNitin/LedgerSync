@@ -135,5 +135,37 @@ class RebuildReadModelsResponse(BaseModel):
 
     before_hash: str
     after_hash: str
+    before_daily_summary_hash: str
+    after_daily_summary_hash: str
+    before_loyalty_hash: str
+    after_loyalty_hash: str
     matched: bool
     rows_rebuilt: int
+    loyalty_accounts_rebuilt: int
+    used_snapshot_id: int | None = None
+    snapshot_last_raw_event_id: int | None = None
+    replayed_events_count: int
+
+
+class LoyaltyAccountResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    customer_id: str
+    p_total: int
+    n_total: int
+    net_balance: int
+    available_balance: int
+    op_count: int
+    updated_at: datetime
+
+
+class SnapshotCreateResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    snapshot_id: int
+    last_raw_event_id: int
+    daily_summary_hash: str
+    loyalty_hash: str
+    daily_summary_rows_count: int
+    loyalty_accounts_count: int
+    created_at: datetime
