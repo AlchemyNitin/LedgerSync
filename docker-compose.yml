@@ -43,5 +43,15 @@ services:
       postgres:
         condition: service_healthy
 
+  worker:
+    build: .
+    command: python -m app.worker.processor
+    env_file: .env
+    volumes:
+      - .:/workspace
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   pgdata:

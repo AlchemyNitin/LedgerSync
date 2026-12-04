@@ -40,17 +40,17 @@ def clean_tables(db_dsn: str) -> None:
         conn.execute(
             """
             TRUNCATE TABLE
-                ledger_lines,
-                ledger_entries,
+                raw_events,
                 orphan_events,
+                business_days,
+                ledger_entries,
+                ledger_lines,
                 loyalty_crdt_ops,
                 loyalty_accounts,
                 store_card_offline_usage,
                 store_gift_card_escrow,
                 gift_cards,
-                daily_sales_summary,
-                business_days,
-                raw_events
+                daily_sales_summary
             RESTART IDENTITY CASCADE
             """
         )
