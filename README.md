@@ -31,7 +31,7 @@ For the full architecture, concurrency proofs, and trade-offs, see [DESIGN.md](D
 ## Prerequisites & Quick Start
 
 1. **Prerequisites:** Docker & Docker Compose v2.
-2. **Create `.env` from template:**
+2. **(Optional) Customize environment variables:** `.env.example` provides working defaults automatically; copy it to `.env` only if overriding defaults:
    - Linux/macOS: `cp .env.example .env`
    - Windows PowerShell: `Copy-Item .env.example .env`
 3. **Start the full stack from a clean state:**
