@@ -93,3 +93,47 @@ class EventDetailResponse(BaseModel):
     error_reason: str | None = None
     ledger_entry: LedgerEntryDetail | None = None
     orphan_state: OrphanDetail | None = None
+
+
+class BusinessDayCloseResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    store_id: str
+    accounting_date: date
+    status: str
+    closed_at: datetime
+    closed_snapshot_hash: str
+    next_accounting_date: date
+    already_closed: bool
+
+
+class GiftCardResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    card_id: str
+    balance_minor: int
+    offline_cap_minor: int
+    overspend_total_minor: int
+    status: str
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class StoreEscrowResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    store_id: str
+    escrow_budget_minor: int
+    escrow_used_minor: int
+    overspend_loss_minor: int
+    updated_at: datetime
+
+
+class RebuildReadModelsResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    before_hash: str
+    after_hash: str
+    matched: bool
+    rows_rebuilt: int

@@ -78,6 +78,9 @@ def _upsert_daily_sales_summary(
     returns_delta: int = 0,
     voids_delta: int = 0,
     tax_delta: int = 0,
+    giftcard_redeemed_delta: int = 0,
+    giftcard_overspend_loss_delta: int = 0,
+    late_adjustments_delta: int = 0,
     event_count_delta: int = 1,
 ) -> None:
     with conn.cursor() as cur:
@@ -91,13 +94,19 @@ def _upsert_daily_sales_summary(
                 returns_minor,
                 voids_minor,
                 tax_minor,
+                giftcard_redeemed_minor,
+                giftcard_overspend_loss_minor,
+                late_adjustments_net_minor,
                 event_count
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (store_id, accounting_date) DO UPDATE SET
                 gross_sales_minor = daily_sales_summary.gross_sales_minor + EXCLUDED.gross_sales_minor,
                 returns_minor = daily_sales_summary.returns_minor + EXCLUDED.returns_minor,
                 voids_minor = daily_sales_summary.voids_minor + EXCLUDED.voids_minor,
                 tax_minor = daily_sales_summary.tax_minor + EXCLUDED.tax_minor,
+                giftcard_redeemed_minor = daily_sales_summary.giftcard_redeemed_minor + EXCLUDED.giftcard_redeemed_minor,
+                giftcard_overspend_loss_minor = daily_sales_summary.giftcard_overspend_loss_minor + EXCLUDED.giftcard_overspend_loss_minor,
+                late_adjustments_net_minor = daily_sales_summary.late_adjustments_net_minor + EXCLUDED.late_adjustments_net_minor,
                 event_count = daily_sales_summary.event_count + EXCLUDED.event_count,
                 updated_at = NOW()
             """,
@@ -109,6 +118,9 @@ def _upsert_daily_sales_summary(
                 returns_delta,
                 voids_delta,
                 tax_delta,
+                giftcard_redeemed_delta,
+                giftcard_overspend_loss_delta,
+                late_adjustments_delta,
                 event_count_delta,
             ),
         )
@@ -192,6 +204,7 @@ def process_sale(
         currency=event_row["currency"],
         gross_sales_delta=subtotal_minor,
         tax_delta=tax_minor,
+        late_adjustments_delta=total_minor if is_late_adjustment else 0,
     )
     mark_event_processed(
         conn,
@@ -280,6 +293,7 @@ def process_return_or_void(
             currency=event_row["currency"],
             voids_delta=parent_subtotal,
             tax_delta=-parent_tax,
+            late_adjustments_delta=-parent_total if is_late_adjustment else 0,
         )
     elif child_type == "return":
         ret_subtotal = int(child_payload["subtotal_minor"])
@@ -324,6 +338,7 @@ def process_return_or_void(
             currency=event_row["currency"],
             returns_delta=ret_subtotal,
             tax_delta=-ret_tax,
+            late_adjustments_delta=-ret_total if is_late_adjustment else 0,
         )
     else:
         raise DomainValidationError(f"Unsupported child event_type: {child_type}")

@@ -12,6 +12,7 @@ from psycopg.rows import dict_row
 from app.config import get_settings
 from app.db.connection import close_pool, get_connection, init_pool, run_migrations
 from app.domain.business_day import resolve_open_business_day
+from app.domain.gift_cards import process_giftcard_redeem
 from app.domain.ledger import (
     DomainValidationError,
     mark_event_failed,
@@ -20,6 +21,7 @@ from app.domain.ledger import (
 )
 from app.domain.orphans import (
     acquire_parent_sale_lock,
+    expire_stale_orphans,
     get_processed_parent_sale,
     park_orphan,
     resolve_orphans_for_sale,
@@ -65,10 +67,20 @@ def _handle_return_or_void(conn: psycopg.Connection, event_row: dict[str, Any]) 
     process_return_or_void(conn, event_row, parent_sale, acct_date, is_late)
 
 
+def _handle_giftcard_redeem(conn: psycopg.Connection, event_row: dict[str, Any]) -> None:
+    acct_date, is_late = resolve_open_business_day(
+        conn,
+        event_row["store_id"],
+        event_row["event_time"],
+        event_row["ingested_time"],
+    )
+    process_giftcard_redeem(conn, event_row, acct_date, is_late)
+
+
 def _handle_deferred_event(conn: psycopg.Connection, event_row: dict[str, Any]) -> None:
-    """Extension hook for Phase 3/4 handlers (giftcard_redeem, loyalty_earn, loyalty_burn)."""
+    """Extension hook for Phase 4 handlers (loyalty_earn, loyalty_burn)."""
     raise DomainValidationError(
-        f"Event type '{event_row['event_type']}' processor deferred to Phase 3/4"
+        f"Event type '{event_row['event_type']}' processor deferred to Phase 4"
     )
 
 
@@ -76,7 +88,7 @@ _EVENT_HANDLERS: dict[str, EventHandler] = {
     "sale": _handle_sale,
     "return": _handle_return_or_void,
     "void": _handle_return_or_void,
-    "giftcard_redeem": _handle_deferred_event,
+    "giftcard_redeem": _handle_giftcard_redeem,
     "loyalty_earn": _handle_deferred_event,
     "loyalty_burn": _handle_deferred_event,
 }
@@ -164,10 +176,19 @@ def run_worker_loop() -> None:
     )
 
     try:
+        idle_ticks = 0
         while not stopping:
             processed = process_pending_batch()
             if processed < settings.worker_batch_size:
+                idle_ticks += 1
+                if idle_ticks >= 25:
+                    idle_ticks = 0
+                    with get_connection() as conn:
+                        with conn.transaction():
+                            expire_stale_orphans(conn)
                 time.sleep(poll_seconds)
+            else:
+                idle_ticks = 0
     finally:
         close_pool()
         logger.info("Worker stopped.")

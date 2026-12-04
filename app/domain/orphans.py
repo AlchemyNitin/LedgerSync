@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -155,3 +155,38 @@ def resolve_orphans_for_sale(
                 )
 
     return resolved_count
+
+
+def expire_stale_orphans(
+    conn: psycopg.Connection,
+    as_of: datetime | None = None,
+) -> int:
+    """Transition PENDING_PARENT orphans past expires_at to EXPIRED_FOR_REVIEW."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        expired_rows = cur.execute(
+            """
+            UPDATE orphan_events
+            SET status = 'EXPIRED_FOR_REVIEW',
+                updated_at = NOW()
+            WHERE status = 'PENDING_PARENT'
+              AND expires_at <= COALESCE(%s, NOW())
+            RETURNING event_id
+            """,
+            (as_of,),
+        ).fetchall()
+
+        if not expired_rows:
+            return 0
+
+        expired_ids = [r["event_id"] for r in expired_rows]
+        cur.execute(
+            """
+            UPDATE raw_events
+            SET processing_status = 'EXPIRED_FOR_REVIEW',
+                processed_at = NOW()
+            WHERE event_id = ANY(%s)
+              AND processing_status = 'PARKED_ORPHAN'
+            """,
+            (expired_ids,),
+        )
+        return len(expired_ids)
